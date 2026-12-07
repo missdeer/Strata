@@ -232,7 +232,8 @@ def extra_args(cfg: dict, base_args: list, exe: str | None = None, *, announce: 
             print(f"[strata] Qwen4-35B-A3B: {qwen4_family.STRATA_COMING_NOTE}", flush=True)
         mtp = None
     loop_file = cfg.get(qwen4_family.LOOP_CONFIG_KEY)
-    if qwen4_family.loop_drops_mtp(build, be, loop_file and Path(str(loop_file)).is_file() and loop_file):       # the GGUF build's Loop is on: no --mtp (Q4-LOOP has not run the drafter with the Loop on this engine yet)
+    allow_loop_mtp = bool(cfg.get("qwen4_loop_mtp")) and qwen4_family.is_gguf_build(build) and be == "cuda"
+    if not allow_loop_mtp and qwen4_family.loop_drops_mtp(build, be, loop_file and Path(str(loop_file)).is_file() and loop_file):       # the GGUF build's Loop is on: no --mtp by default; CUDA GGUF configs can opt in via qwen4_loop_mtp: true
         had = "--mtp" in args or bool(mtp)
         args = _without(args, ("--mtp", "--spec", "--spec-min-p")) + qwen4_family.GGUF_PLAIN_SPEC
         mtp = None

@@ -42,10 +42,15 @@ constexpr int32_t kLoopStickyClose = -2;
 struct LoopLoraPair {
     const float* a = nullptr;      ///< device [rank, in_dim] FP32 row-major
     const float* b_eff = nullptr;  ///< device [out_dim, rank] FP32 row-major (alpha/rank * pass_gate pre-folded)
+    const uint16_t* a_bf16 = nullptr;   ///< opt-in (STRATA_LOOP_FAST=1): [rank, in_dim] BF16 row-major
+    const uint16_t* b_t_bf16 = nullptr; ///< opt-in (STRATA_LOOP_FAST=1): [rank, out_dim] BF16 transposed
+    float b_scale = 1.0f;          ///< FP32 output scale applied when using BF16 weights
     int in_dim = 0;
     int out_dim = 0;
     int rank = 0;
-    bool valid() const { return a != nullptr && b_eff != nullptr && rank > 0; }
+    bool valid() const {
+        return ((a != nullptr && b_eff != nullptr) || (a_bf16 != nullptr && b_t_bf16 != nullptr)) && rank > 0;
+    }
 };
 
 struct LoopStep {

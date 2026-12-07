@@ -147,6 +147,38 @@ class Sidecars(unittest.TestCase):
         self.assertNotIn("--loop-adapter", hip)
 
     @mock.patch.dict(F.LOOP_READY, ALL_READY)
+    def test_gguf_cuda_loop_can_opt_in_to_mtp_drafting(self):
+        explicit = self.cfg(
+            backend="cuda",
+            drafting="mtp",
+            mtp=True,
+            qwen4_loop_mtp=True,
+            args=[*GGUF["args"][:-4], "--mtp", str(self.mtp), "--mtp-draft-vocab", "C:/d/draft_vocab.bin",
+                  "--mtp-q4", "head", "--spec", "4", "--spec-min-p", "0.5", "--max-context", "32768"],
+            **{F.LOOP_CONFIG_KEY: str(self.loop)},
+        )
+        with with_info({"arch": "x", "images": "1"}), mock.patch("builtins.print") as pr:
+            args = server.engine_args(explicit, EXE, announce=True)
+        self.assertEqual(args[args.index("--mtp") + 1], str(self.mtp))
+        self.assertEqual(args[args.index("--mtp-draft-vocab") + 1], "C:/d/draft_vocab.bin")
+        self.assertEqual(args[args.index("--mtp-q4") + 1], "head")
+        self.assertEqual(args[args.index("--spec") + 1], "4")
+        self.assertEqual(args[args.index("--spec-min-p") + 1], "0.5")
+        self.assertEqual(args.count("--loop-adapter"), 1)
+        self.assertEqual(sum(F.LOOP_MTP_NOTE in str(c) for c in pr.call_args_list), 0)
+        # Sidecar key path also works when opting in on CUDA GGUF
+        sidecar = self.cfg(backend="cuda", drafting="mtp", mtp=True, qwen4_loop_mtp=True,
+                           **{F.MTP_CONFIG_KEY: str(self.mtp), F.LOOP_CONFIG_KEY: str(self.loop)})
+        with with_info({"arch": "x", "images": "1", "mtp": "1"}):
+            s_args = server.engine_args(sidecar, EXE, announce=False)
+        self.assertEqual(s_args[s_args.index("--mtp") + 1], str(self.mtp))
+        self.assertEqual(s_args.count("--loop-adapter"), 1)
+        # Non-CUDA GGUF ignores qwen4_loop_mtp opt-in
+        with with_info({"arch": "x", "images": "1"}):
+            metal = server.engine_args({**explicit, "backend": "metal"}, EXE, announce=False)
+        self.assertNotIn("--mtp", metal)
+
+    @mock.patch.dict(F.LOOP_READY, ALL_READY)
     def test_no_engine_argv_ever_has_loop_direct_t1_through_the_real_engine_args_path(self):
         stale = ["--loop-adapter", str(self.loop), "--loop-passes", "2", "--loop-coda", "universal", "--loop-direct-t1"]          # what an older setup wrote into the arguments
         strata_args = ["--model", "C:/m/Qwen4-35B-A3B-Compact.strata", "--ple-gguf", "C:/m/P.gguf", "--max-ctx", "32768"]
