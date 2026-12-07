@@ -176,13 +176,26 @@ def split_config(cfg: dict) -> dict:
     return inner
 
 
+def build_of_config(cfg: dict) -> str | None:
+    from strata_control import qwen4_family
+    build = qwen4_family.build_of_model_name(cfg.get("model_name"))
+    args = list(cfg.get("args") or [])
+    native = qwen4_family.model_arg(args)
+    # Infer custom CUDA GGUFs from their load path; the engine validates architecture and tensor formats.
+    if (build is None and is_qwen4(cfg) and str(cfg.get("backend") or "cuda").lower() == "cuda"
+            and not is_strata_q4_exe(cfg.get("exe")) and "--native" in args
+            and native and str(native).lower().endswith(".gguf")):
+        return qwen4_family.GGUF_BUILD
+    return build
+
+
 def extra_args(cfg: dict, base_args: list, exe: str | None = None, *, announce: bool = True) -> list:
     """The flags to add to the generic start's arguments, and the arguments `base_args` without a picture reader the engine cannot use: returns the full list.  The sidecar (Auto and On
     pass it; Off or no key: nothing) and the Loop file (only when its key is there) go in as qwen4_family says; pictures stay only on an engine that reads them."""
     from strata_control import qwen4_family
     args = list(base_args)
     info = probe(exe, args, cfg) if exe and ("--vision" in args or cfg.get(qwen4_family.MTP_CONFIG_KEY)) else None
-    build = qwen4_family.build_of_model_name(cfg.get("model_name"))
+    build = build_of_config(cfg)
     be = str(cfg.get("backend") or "cuda").lower()
     metal = qwen4_family.uses_metal_converter(build, be)                   # a .strata tier on a Mac: the converted GGUF on `strata` (--mtp <rt> with the --spec 2 already in the arguments)
     on_strata = not qwen4_family.uses_standalone_host(build or qwen4_family.build_of_file(qwen4_family.model_arg(args)), be)        # the program `strata` (the GGUF builds of any quant name, and every build on a Mac): `--vision` is a bare switch there and the reader is the config's "vision" section
@@ -230,7 +243,7 @@ def extra_args(cfg: dict, base_args: list, exe: str | None = None, *, announce: 
             if announce:
                 print(f"[strata] {NO_MTP_NOTE}", flush=True)
         else:
-            gguf = qwen4_family.is_gguf_build(qwen4_family.build_of_model_name(cfg.get("model_name")))
+            gguf = qwen4_family.is_gguf_build(build)
             if gguf:                                                    # the plain start has --spec 2 (a native pack needs >= 2); with the drafter it is --spec K --spec-min-p 0.5
                 args = _without(args, ("--spec", "--spec-min-p"))
             spec_k = cfg.get(qwen4_family.MTP_SPEC_CONFIG_KEY)                      # the K the launcher / setup chose for this card (default 3)
@@ -431,7 +444,7 @@ def loop_direct_default(cfg: dict | None) -> bool:
     if not isinstance(cfg, dict) or not is_qwen4(cfg):
         return False
     loop = cfg.get(qwen4_family.LOOP_CONFIG_KEY)
-    return bool(loop) and qwen4_family.loop_ready(qwen4_family.build_of_model_name(cfg.get("model_name")), cfg.get("backend"))
+    return bool(loop) and qwen4_family.loop_ready(build_of_config(cfg), cfg.get("backend"))
 
 
 REFUSED = {"logprobs": "logprobs: not supported by the Qwen4-35B-A3B engine yet", "logit_bias": "logit_bias: not supported by the Qwen4-35B-A3B engine yet"}

@@ -292,6 +292,29 @@ class Others(unittest.TestCase):
 class LoopComing(unittest.TestCase):
     """A config from an earlier setup with the Loop key or flags starts without them where qwen4_family.LOOP_READY is False for its build and backend, with one log line."""
 
+    def test_custom_cuda_gguf_loop_keeps_its_model_identity_and_backend_gate(self):
+        with tempfile.TemporaryDirectory() as d:
+            loop = Path(d) / F.LOOP_FILE
+            loop.write_bytes(b"x")
+            cfg = {**GGUF, "model_name": "qwen4-35b-a3b-ista-iq3_xxs", "backend": "cuda",
+                   F.LOOP_CONFIG_KEY: str(loop)}
+            with mock.patch.dict(F.LOOP_READY, {("gguf", "cuda"): True}):
+                args = K.extra_args(cfg, cfg["args"], None, announce=False)
+                self.assertEqual(args[args.index("--loop-adapter") + 1], str(loop))
+                self.assertEqual(args[args.index("--loop-coda") + 1], "universal")
+                self.assertTrue(K.loop_direct_default(cfg))
+            self.assertEqual(cfg["model_name"], "qwen4-35b-a3b-ista-iq3_xxs")
+            for backend in ("hip", "sycl", "metal"):
+                other = {**cfg, "backend": backend}
+                self.assertIsNone(K.build_of_config(other))
+                self.assertNotIn("--loop-adapter", K.extra_args(other, other["args"], None, announce=False))
+            for other in ({**cfg, "exe": "C:/engine/strata-q4-lite.exe"},
+                          {**cfg, "args": ["--native", "custom.strata"]}):
+                self.assertIsNone(K.build_of_config(other))
+            with mock.patch.dict(F.LOOP_READY, {("gguf", "cuda"): False}):
+                self.assertNotIn("--loop-adapter", K.extra_args(cfg, cfg["args"], None, announce=False))
+                self.assertFalse(K.loop_direct_default(cfg))
+
     def test_the_key_and_the_flags_are_ignored(self):
         with tempfile.TemporaryDirectory() as d:
             loop = Path(d) / F.LOOP_FILE
