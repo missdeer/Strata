@@ -266,6 +266,10 @@ endif()
 # and the engine picks the kernels at run time (cpu_avx512_ok).
 if(MSVC)
   set_source_files_properties(src/kernels/cpu/expert.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
+  if(CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|IntelLLVM)$")
+    # These isolated kernels need extensions that clang-cl's /arch:AVX512 does not enable.
+    set_property(SOURCE src/kernels/cpu/expert.cpp APPEND PROPERTY COMPILE_OPTIONS "/clang:-mavx512vnni" "/clang:-mavx512vbmi")
+  endif()
   set_source_files_properties(src/kernels/cpu/q2_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
 else()
   # GCC/Clang spell it differently, and `-mavx512vnni` alone is not enough: VBMI is a separate feature bit.
@@ -330,6 +334,13 @@ macro(strata_cpu_native_experts)
     set_source_files_properties(src/kernels/cpu/nvfp4_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
     set_source_files_properties(src/kernels/cpu/tq_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
     set_source_files_properties(src/kernels/cpu/tq_avx512.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
+    if(CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|IntelLLVM)$")
+      set_property(SOURCE src/kernels/cpu/iq_avx512.cpp src/kernels/cpu/nvfp4_avx512.cpp
+                          src/kernels/cpu/kq_avx512.cpp src/kernels/cpu/tq_avx512.cpp
+                   APPEND PROPERTY COMPILE_OPTIONS "/clang:-mavx512vnni" "/clang:-mavx512vbmi")
+      set_property(SOURCE src/kernels/cpu/iq_avx512.cpp src/kernels/cpu/nvfp4_avx512.cpp
+                   APPEND PROPERTY COMPILE_OPTIONS "/clang:-mavx512vpopcntdq" "/clang:-mbmi2")
+    endif()
     # the router lookahead's AVX1 dot (older CPUs; called behind cpu_avx1_ok): no FMA, no 256-bit integer ops
     set_source_files_properties(src/kernels/cpu/kq_avx1.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX")
     # the older CPUs' Q2_0 rows and activation quantizer (q2_avx1.cpp, issue #1699): 128-bit integer lanes,

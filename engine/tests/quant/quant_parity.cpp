@@ -107,9 +107,10 @@ std::string compiler_name() {
 // Toolchain families of the golden file.  "gcc" lines are made by GCC 13.x on x86 and hold for every toolchain; "msvc" lines, made by MSVC 19.4x, stand
 // beside them only for the groups where MSVC's arithmetic differs (MSVC does not contract the intrinsics' add-of-mul into FMA where GCC does).
 // The family a build reads its own lines from, and whether --regen-check can regenerate them here:
-#if defined(_MSC_VER) && !defined(__clang__)
+// Windows oneAPI with contraction disabled follows the MSVC arithmetic contract too.
+#if defined(_MSC_VER) && (!defined(__clang__) || defined(__INTEL_LLVM_COMPILER))
 const char* const kFamily = "msvc";
-#if _MSC_VER >= 1940 && _MSC_VER < 1950 && (defined(_M_X64) || defined(_M_IX86))
+#if !defined(__clang__) && _MSC_VER >= 1940 && _MSC_VER < 1950 && (defined(_M_X64) || defined(_M_IX86))
 constexpr bool kRegenHere = true;
 #else
 constexpr bool kRegenHere = false;
